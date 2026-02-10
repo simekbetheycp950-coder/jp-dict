@@ -1,0 +1,334 @@
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>日语教育能力检定 - 智能背诵系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    
+    <script src="data.js"></script> 
+
+    <style>
+        /* --- 全局样式 --- */
+        body, html { margin: 0; padding: 0; height: 100%; font-family: "Hiragino Sans", "Meiryo", "Microsoft YaHei", sans-serif; background: #f0f2f5; overflow: hidden; }
+        * { box-sizing: border-box; }
+
+        /* 顶部导航 */
+        .navbar { height: 50px; background: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,0.1); z-index: 10; position: relative; }
+        .nav-btn { padding: 6px 20px; margin: 0 10px; border: none; background: transparent; font-size: 15px; font-weight: 600; color: #666; cursor: pointer; border-radius: 20px; transition: 0.2s; }
+        .nav-btn.active { background: #e6f7ff; color: #1890ff; }
+        .nav-btn:hover:not(.active) { background: #f5f5f5; }
+
+        /* 主容器 */
+        .container { height: calc(100% - 50px); position: relative; }
+        
+        /* 视图1：知识图谱 */
+        #mindmap-view { width: 100%; height: 100%; background: #fafafa; }
+
+        /* 视图2：卡片背诵 */
+        #card-view { display: none; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; background: #f0f2f5; perspective: 1200px; }
+
+        /* --- 3D 卡片场景 --- */
+        .card-scene { width: 92%; max-width: 500px; height: 80vh; max-height: 750px; position: relative; cursor: pointer; }
+        .card-object { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1); border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.15); }
+        
+        /* 翻转状态 */
+        .card-object.is-flipped { transform: rotateY(180deg); }
+
+        /* 卡片正反面通用 */
+        .card-face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 16px; overflow: hidden; background: white; display: flex; flex-direction: column; }
+
+        /* === 正面 (Memory Mode) === */
+        .card-front { z-index: 2; transform: rotateY(0deg); }
+        .front-header { background: linear-gradient(135deg, #1890ff 0%, #0050b3 100%); padding: 20px; color: white; flex-shrink: 0; }
+        .front-tag { background: rgba(255,255,255,0.2); padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; margin-right: 8px; }
+        .front-title { font-size: 24px; margin: 10px 0 5px 0; font-weight: 800; line-height: 1.3; }
+        
+        .front-content { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+        
+        /* 中日对照条目 */
+        .pair-box { border-bottom: 1px dashed #eee; padding-bottom: 12px; }
+        .pair-box:last-child { border-bottom: none; }
+        .pair-cn { font-size: 16px; font-weight: bold; color: #333; margin-bottom: 6px; line-height: 1.5; }
+        .pair-jp { font-size: 15px; color: #0050b3; background: #e6f7ff; padding: 8px 12px; border-radius: 6px; line-height: 1.6; border-left: 4px solid #1890ff; font-family: "Yu Gothic", sans-serif; }
+
+        /* === 背面 (Reading Mode) === */
+        .card-back { transform: rotateY(180deg); background: #fffbf2; color: #555; }
+        .back-header { padding: 15px 20px; background: #efe4ce; color: #8a7658; font-weight: bold; font-size: 14px; border-bottom: 1px solid #e0d5c0; flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; }
+        
+        .back-content { flex: 1; overflow-y: auto; padding: 20px; }
+        
+        .section-title { font-size: 13px; color: #999; margin: 25px 0 10px 0; font-weight: bold; border-bottom: 2px solid #e0d5c0; padding-bottom: 5px; letter-spacing: 1px; }
+        .section-title:first-child { margin-top: 0; }
+
+        /* 完整原文 & 译文 (支持长文滚动) */
+        .text-original { 
+            font-size: 16px; line-height: 1.9; color: #222; 
+            font-family: "Yu Mincho", "Hiragino Mincho ProN", serif; 
+            white-space: pre-wrap; text-align: justify;
+        }
+        .text-translation { 
+            font-size: 15px; color: #666; line-height: 1.7; 
+            background: rgba(0,0,0,0.03); padding: 15px; border-radius: 8px; 
+            white-space: pre-wrap; 
+        }
+
+        /* 底部控制栏 */
+        .controls { margin-top: 15px; display: flex; gap: 20px; align-items: center; }
+        .ctrl-btn { width: 50px; height: 50px; border-radius: 50%; border: none; cursor: pointer; background: white; box-shadow: 0 4px 12px rgba(0,0,0,0.1); font-size: 20px; color: #555; display: flex; align-items: center; justify-content: center; transition: 0.2s; }
+        .ctrl-btn:active { transform: scale(0.95); background: #f0f0f0; }
+        .page-info { font-weight: bold; color: #666; font-size: 14px; min-width: 60px; text-align: center; }
+        
+        .flip-hint { position: absolute; bottom: 10px; width: 100%; text-align: center; color: #ccc; font-size: 11px; pointer-events: none; }
+
+        /* 滚动条美化 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #d0c0a0; border-radius: 3px; }
+        .card-front ::-webkit-scrollbar-thumb { background: #ccc; }
+
+        /* 错误提示 */
+        #error-msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #ffccc7; padding: 20px; border-radius: 8px; color: #cf1322; display: none; z-index: 999; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+
+    </style>
+</head>
+<body>
+
+    <div id="error-msg"></div>
+
+    <div class="navbar">
+        <button class="nav-btn active" onclick="switchView('map')">🌏 知识图谱</button>
+        <button class="nav-btn" onclick="switchView('card')">📖 智能背诵</button>
+    </div>
+
+    <div class="container">
+        <div id="mindmap-view"></div>
+
+        <div id="card-view">
+            <div class="card-scene" onclick="toggleFlip()">
+                <div class="card-object" id="card-obj">
+                    
+                    <div class="card-face card-front">
+                        <div class="front-header">
+                            <div>
+                                <span class="front-tag" id="f-cat">...</span>
+                                <span class="front-tag" style="background:#fadb14; color:#555; display:none;" id="f-freq">⭐频出</span>
+                            </div>
+                            <h1 class="front-title" id="f-term">Loading...</h1>
+                            <div style="font-size:13px; opacity:0.8;" id="f-sub"></div>
+                        </div>
+                        <div class="front-content" id="f-pairs">
+                            </div>
+                        <div class="flip-hint">👆 点击卡片翻面 (查看全文)</div>
+                    </div>
+
+                    <div class="card-face card-back">
+                        <div class="back-header"><span>📚 原文 & 译文</span><span>⟳ 返回背诵</span></div>
+                        <div class="back-content">
+                            <div class="section-title">🇯🇵 日本語原文 (Full Text)</div>
+                            <div class="text-original" id="b-orig"></div>
+                            
+                            <div class="section-title">🇨🇳 参考全文翻译</div>
+                            <div class="text-translation" id="b-trans"></div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <div class="controls">
+                <button class="ctrl-btn" onclick="prevCard(event)">←</button>
+                <div class="page-info" id="page-num">0 / 0</div>
+                <button class="ctrl-btn" onclick="nextCard(event)">→</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 核心逻辑 ---
+        
+        let myChart = null;
+        let currIndex = 0;
+        const cardObj = document.getElementById('card-obj');
+
+        // 1. 初始化检查：确保 data.js 加载成功
+        window.onload = function() {
+            if (typeof rawData === 'undefined') {
+                showError("❌ 错误：无法读取数据文件！<br>请确保 data.js 和 index.html 在同一个文件夹内。");
+                return;
+            }
+            if (rawData.length === 0) {
+                showError("⚠️ 警告：data.js 是空的！<br>请把生成的数据粘贴到 data.js 文件中。");
+                return;
+            }
+            
+            // 自动修正 ID (防止分批生成时 ID 重复或缺失)
+            rawData.forEach((item, index) => item.id = index + 1);
+            
+            initApp();
+        };
+
+        function showError(msg) {
+            const el = document.getElementById('error-msg');
+            el.innerHTML = msg;
+            el.style.display = 'block';
+        }
+
+        // 2. 构建图谱数据结构
+        function buildTree(list) {
+            const root = { name: "全书知识点", children: [] };
+            const categories = {};
+            
+            list.forEach(item => {
+                const catName = item.cat || "未分类";
+                if (!categories[catName]) {
+                    categories[catName] = { name: catName, children: [] };
+                    root.children.push(categories[catName]);
+                }
+                // 限制节点名称长度，太长显示不美观
+                let shortName = item.term;
+                if(shortName.length > 15) shortName = shortName.substring(0,15) + "...";
+                
+                categories[catName].children.push({ name: shortName, value: item.id, fullName: item.term });
+            });
+            return root;
+        }
+
+        // 3. 启动应用
+        function initApp() {
+            // 初始化 ECharts
+            myChart = echarts.init(document.getElementById('mindmap-view'));
+            const option = {
+                tooltip: { 
+                    trigger: 'item', 
+                    formatter: function(params) {
+                        return params.data.fullName || params.name;
+                    }
+                },
+                series: [{
+                    type: 'tree',
+                    data: [buildTree(rawData)],
+                    top: '5%', bottom: '5%', left: '15%', right: '20%',
+                    symbolSize: 8,
+                    label: { position: 'left', verticalAlign: 'middle', align: 'right', fontSize: 13 },
+                    leaves: {
+                        label: { position: 'right', verticalAlign: 'middle', align: 'left' }
+                    },
+                    expandAndCollapse: true,
+                    initialTreeDepth: 1, // 默认展开第一层
+                    animationDuration: 550
+                }]
+            };
+            myChart.setOption(option);
+
+            // 点击节点跳转
+            myChart.on('click', (params) => {
+                if (params.value) {
+                    const idx = rawData.findIndex(i => i.id === params.value);
+                    if (idx >= 0) {
+                        currIndex = idx;
+                        renderCard();
+                        switchView('card');
+                    }
+                }
+            });
+
+            // 渲染第一张卡片
+            renderCard();
+        }
+
+        // 4. 渲染卡片内容
+        function renderCard() {
+            // 重置翻转
+            cardObj.classList.remove('is-flipped');
+            
+            const item = rawData[currIndex];
+            
+            // --- 正面 ---
+            document.getElementById('f-cat').innerText = item.cat || "General";
+            
+            // 显示频出标签
+            const freqTag = document.getElementById('f-freq');
+            freqTag.style.display = (item.freq) ? 'inline-block' : 'none';
+
+            document.getElementById('f-term').innerText = item.term;
+            document.getElementById('f-sub').innerText = item.sub || "";
+            
+            // 生成中日对照列表
+            const pairsDiv = document.getElementById('f-pairs');
+            pairsDiv.innerHTML = '';
+            
+            if (item.pairs && item.pairs.length > 0) {
+                item.pairs.forEach(p => {
+                    const box = document.createElement('div');
+                    box.className = 'pair-box';
+                    box.innerHTML = `
+                        <div class="pair-cn">${p.cn}</div>
+                        <div class="pair-jp">${p.jp}</div>
+                    `;
+                    pairsDiv.appendChild(box);
+                });
+            } else {
+                pairsDiv.innerHTML = '<div style="color:#999; text-align:center;">暂无背诵要点</div>';
+            }
+
+            // --- 背面 ---
+            document.getElementById('b-orig').innerText = item.orig || "（暂无原文）";
+            document.getElementById('b-trans').innerText = item.trans || "（暂无译文）";
+
+            // 页码
+            document.getElementById('page-num').innerText = `${currIndex + 1} / ${rawData.length}`;
+        }
+
+        // 5. 交互控制
+        function toggleFlip() {
+            cardObj.classList.toggle('is-flipped');
+        }
+
+        function nextCard(e) {
+            e.stopPropagation();
+            if (currIndex < rawData.length - 1) {
+                currIndex++;
+                renderCard(); // 移除延迟，响应更快
+            } else {
+                alert("已经是最后一张了！恭喜完成！");
+            }
+        }
+
+        function prevCard(e) {
+            e.stopPropagation();
+            if (currIndex > 0) {
+                currIndex--;
+                renderCard();
+            }
+        }
+
+        function switchView(view) {
+            const mapEl = document.getElementById('mindmap-view');
+            const cardEl = document.getElementById('card-view');
+            const btns = document.querySelectorAll('.nav-btn');
+            
+            btns.forEach(b => b.classList.remove('active'));
+            
+            if (view === 'map') {
+                mapEl.style.display = 'block';
+                cardEl.style.display = 'none';
+                btns[0].classList.add('active');
+                if(myChart) myChart.resize();
+            } else {
+                mapEl.style.display = 'none';
+                cardEl.style.display = 'flex';
+                btns[1].classList.add('active');
+                renderCard();
+            }
+        }
+        
+        // 窗口大小改变时重绘图表
+        window.onresize = () => {
+            if(myChart) myChart.resize();
+        };
+
+    </script>
+</body>
+</html>
